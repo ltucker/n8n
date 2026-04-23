@@ -1,5 +1,6 @@
 import {
 	type FromAIArgument,
+	type FromAIArgumentType,
 	type IDataObject,
 	type INode,
 	isHitlToolType,
@@ -23,6 +24,36 @@ import { TOOL_NODE_TYPES_NEED_INPUT } from '../utils/nodes/nodeTransforms';
 export type FieldMetadata = {
 	nodeName: string;
 } & ({ type: 'selector' } | { type: 'query'; propertyName: string; implicitInput?: boolean });
+
+export function jsonSchemaTypeToFromAiType(
+	schema: JSONSchema7 | boolean | undefined,
+): FromAIArgumentType {
+	if (typeof schema !== 'object' || schema === null) return 'json';
+
+	const union = schema.anyOf ?? schema.oneOf;
+	if (union) {
+		const nonNull = union.find((member) => {
+			if (typeof member !== 'object' || member === null) return true;
+			return (member as JSONSchema7).type !== 'null';
+		});
+		return nonNull !== undefined ? jsonSchemaTypeToFromAiType(nonNull) : 'json';
+	}
+
+	const rawType = schema.type;
+	const primaryType = Array.isArray(rawType) ? rawType.find((t) => t !== 'null') : rawType;
+
+	switch (primaryType) {
+		case 'string':
+			return 'string';
+		case 'boolean':
+			return 'boolean';
+		case 'integer':
+		case 'number':
+			return 'number';
+		default:
+			return 'json';
+	}
+}
 
 interface GetToolParametersProps {
 	node: Ref<INode | undefined | null>;
@@ -146,16 +177,13 @@ export function useToolParameters({ node }: GetToolParametersProps) {
 			const schema = selectedToolData?.inputSchema as JSONSchema7 | undefined;
 			if (schema?.properties) {
 				for (const [propertyName, value] of Object.entries(schema.properties)) {
-					const type =
-						typeof value === 'object' && 'type' in value && typeof value.type === 'string'
-							? value.type
-							: 'text';
+					const fromAiType = jsonSchemaTypeToFromAiType(value);
 					result.push({
 						name: `${getToolNamePrefix(newSelectedTool)}query.${propertyName}`,
 						initialValue: '',
 						properties: {
 							label: propertyName,
-							type: mapTypes[type].inputType,
+							type: mapTypes[fromAiType].inputType,
 							required: true,
 						},
 						metadata: {

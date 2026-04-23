@@ -3,7 +3,7 @@ import { setActivePinia } from 'pinia';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ref, nextTick } from 'vue';
 import { waitFor } from '@testing-library/vue';
-import { useToolParameters } from './useToolParameters';
+import { jsonSchemaTypeToFromAiType, useToolParameters } from './useToolParameters';
 import { useWorkflowsStore } from '../stores/workflows.store';
 import { useProjectsStore } from '@/features/collaboration/projects/projects.store';
 import { useNodeTypesStore } from '../stores/nodeTypes.store';
@@ -603,6 +603,50 @@ describe('useToolParameters', () => {
 			await nextTick();
 
 			expect(parameters.value).toHaveLength(0);
+		});
+	});
+
+	describe('jsonSchemaTypeToFromAiType', () => {
+		it.each([
+			[{ type: 'string' }, 'string'],
+			[{ type: 'number' }, 'number'],
+			[{ type: 'integer' }, 'number'],
+			[{ type: 'boolean' }, 'boolean'],
+			[{ type: 'array' }, 'json'],
+			[{ type: 'object' }, 'json'],
+			[{ type: 'null' }, 'json'],
+			[{}, 'json'],
+			[{ description: 'no type declared' }, 'json'],
+			[{ type: ['string', 'null'] }, 'string'],
+			[{ type: ['integer', 'null'] }, 'number'],
+			[{ type: ['boolean', 'null'] }, 'boolean'],
+			[{ type: ['null'] }, 'json'],
+			[{ type: ['string', 'number'] }, 'string'],
+			[{ enum: ['a', 'b'] }, 'json'],
+			[{ const: 'x' }, 'json'],
+			[{ $ref: '#/$defs/Foo' }, 'json'],
+			[{ anyOf: [{ type: 'string' }, { type: 'null' }] }, 'string'],
+			[{ anyOf: [{ type: 'integer' }, { type: 'null' }] }, 'number'],
+			[{ anyOf: [{ type: 'boolean' }, { type: 'null' }] }, 'boolean'],
+			[{ anyOf: [{ type: 'array', items: { type: 'string' } }, { type: 'null' }] }, 'json'],
+			[{ oneOf: [{ type: 'string' }, { type: 'null' }] }, 'string'],
+			[{ anyOf: [{ type: 'null' }] }, 'json'],
+			[{ anyOf: [] }, 'json'],
+			[{ allOf: [{ type: 'string' }] }, 'json'],
+		])('maps %j to %s', (schema, expected) => {
+			expect(jsonSchemaTypeToFromAiType(schema as never)).toBe(expected);
+		});
+
+		it('returns json for boolean schema true', () => {
+			expect(jsonSchemaTypeToFromAiType(true)).toBe('json');
+		});
+
+		it('returns json for boolean schema false', () => {
+			expect(jsonSchemaTypeToFromAiType(false)).toBe('json');
+		});
+
+		it('returns json for undefined', () => {
+			expect(jsonSchemaTypeToFromAiType(undefined)).toBe('json');
 		});
 	});
 
