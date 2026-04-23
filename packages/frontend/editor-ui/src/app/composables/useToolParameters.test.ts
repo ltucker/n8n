@@ -339,6 +339,52 @@ describe('useToolParameters', () => {
 			expect(parameters.value.some((p) => p.name.includes('query.count'))).toBe(true);
 		});
 
+		it('should map JSON Schema types to widgets for MCP tool parameters', async () => {
+			const mcpNode: INode = {
+				id: '1',
+				name: 'MCP Tool',
+				type: AI_MCP_TOOL_NODE_TYPE,
+				typeVersion: 1,
+				position: [0, 0],
+				parameters: {},
+			};
+
+			const mockTools = [
+				{
+					name: 'Typed Tool',
+					value: 'typed-tool',
+					inputSchema: {
+						properties: {
+							limit: { type: 'integer' },
+							tags: { type: 'array', items: { type: 'string' } },
+							filters: { type: 'object' },
+							nickname: { type: ['string', 'null'] },
+						},
+					},
+				},
+			];
+
+			nodeTypesStore.getNodeParameterOptions = vi.fn().mockResolvedValue(mockTools);
+
+			const node = ref<INode>(mcpNode);
+
+			const { parameters, error, updateSelectedTool } = useToolParameters({ node });
+			await waitFor(() => expect(parameters.value.length).toBeGreaterThan(0));
+
+			updateSelectedTool('MCP Tool', 'typed-tool');
+			await waitFor(() => expect(parameters.value.length).toBeGreaterThan(1));
+
+			expect(error.value).toBeUndefined();
+
+			const byNameSuffix = (suffix: string) =>
+				parameters.value.find((p) => p.name.endsWith(suffix));
+
+			expect(byNameSuffix('query.limit')?.properties).toMatchObject({ type: 'number' });
+			expect(byNameSuffix('query.tags')?.properties).toMatchObject({ type: 'text' });
+			expect(byNameSuffix('query.filters')?.properties).toMatchObject({ type: 'text' });
+			expect(byNameSuffix('query.nickname')?.properties).toMatchObject({ type: 'text' });
+		});
+
 		it('should handle MCP tool loading errors', async () => {
 			const mcpNode: INode = {
 				id: '1',
